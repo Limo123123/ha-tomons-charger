@@ -107,15 +107,6 @@ class TomonsDataUpdateCoordinator(DataUpdateCoordinator[ChargerTelemetry]):
                     self._save_energy_cache()
             except (ValueError, TypeError):
                 pass
-        elif self.cumulative_energy_kwh > 100.0:
-            # Automatic safety guard: Reset runaway glitch inflation back to 57.87 kWh true total
-            _LOGGER.warning(
-                "Detected runaway inflated cumulative energy (%.2f kWh). Auto-correcting to 57.87 kWh true baseline.",
-                self.cumulative_energy_kwh,
-            )
-            self.cumulative_energy_kwh = 57.87
-            self.last_session_energy_kwh = 34.97
-            self._save_energy_cache()
 
     def _determine_max_hardware_current(self) -> int:
         """Determine maximum supported charging current in Amperes based on model code or options."""
@@ -292,9 +283,9 @@ class TomonsDataUpdateCoordinator(DataUpdateCoordinator[ChargerTelemetry]):
 
     def restore_cumulative_energy(self, restored_kwh: float) -> None:
         """Restore cumulative energy from Home Assistant RestoreEntity."""
-        if restored_kwh > 100.0:
+        if restored_kwh > 50000.0:
             _LOGGER.warning(
-                "Ignoring restored cumulative energy from HA entity state (%.2f kWh): exceeds realistic limit (100 kWh)",
+                "Ignoring restored cumulative energy from HA entity state (%.2f kWh): exceeds realistic limit (50000 kWh)",
                 restored_kwh,
             )
             return
@@ -410,7 +401,7 @@ class TomonsDataUpdateCoordinator(DataUpdateCoordinator[ChargerTelemetry]):
 
         # 2. Charging session detection from packet
         raw_is_charging = (
-            status == "Lädt aktiv"
+            (status == "Lädt aktiv" and (power > 50 or current > 0.5))
             or ("Lädt" in status and power > 50)
             or (power > 200 and current > 1.0 and status != "Nicht verbunden (Standby)")
         )
@@ -507,6 +498,8 @@ class TomonsDataUpdateCoordinator(DataUpdateCoordinator[ChargerTelemetry]):
                 self._last_power_timestamp = None
                 self._running_session_kwh = 0.0
                 self.session_energy_kwh = 0.0
+                if telemetry.cable_status == "Lädt aktiv" and power <= 0 and current <= 0.5:
+                    telemetry.cable_status = "Nicht verbunden (Standby)"
             else:
                 # Standby / Idle: seed cumulative_energy_kwh if 0 and hardware reports last session
                 if self.cumulative_energy_kwh == 0.0 and hw_energy is not None and hw_energy > 0:

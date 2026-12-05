@@ -597,7 +597,7 @@ class InateckFragmentManager:
                 # Do NOT let static status_code 0x00 from heartbeat packets overwrite active charging!
                 cur_power = self.last_telemetry.power_w or 0
                 cur_amps = self.last_telemetry.current_a or 0.0
-                is_currently_charging = (cur_power > 100 or cur_amps > 0.5 or self.last_telemetry.cable_status == "Lädt aktiv")
+                is_currently_charging = (cur_power > 100 or cur_amps > 0.5)
 
                 if status_code == 0x00 and is_currently_charging:
                     # Heartbeat / status packet contains static 0x00; do not drop active charging telemetry
